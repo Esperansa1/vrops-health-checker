@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vrops-health-checker"
+version = "0.1.0"
+description = "Prometheus exporter that checks the health of vRealize / Aria / VCF Operations"
+requires-python = ">=3.11"
+dependencies = ["prometheus-client>=0.20", "requests>=2.31", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+vrops-health = "vrops_health.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests", "tools"]

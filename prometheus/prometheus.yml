@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: vrops-health # the "exporter is down" alert expects this name
+    static_configs:
+      - targets: ["exporter:9877"]

@@ -1,0 +1,70 @@
+# Copy to config.yml. Everything except vrops.host/username is optional; the values
+# shown are the defaults unless noted. Unknown settings are rejected at startup.
+
+vrops:
+  host: vrops.example.com          # load balancer or primary node (or VROPS_HOST)
+  username: svc-vrops-health       # a read-only account (or VROPS_USERNAME)
+  # Password: set VROPS_PASSWORD_FILE or VROPS_PASSWORD. Do not put it in this file.
+  auth_source: ""                  # e.g. the name of your AD source; empty = default
+  auth_scheme: vRealizeOpsToken    # Authorization header scheme
+  name: ""                         # value of the `vrops` label; empty = host
+  verify_tls: true
+  ca_file: ""                      # PEM bundle of your internal CA
+  endpoints: []                    # probed without credentials, e.g. every node:
+  #  - https://vrops-node1.example.com/ui/
+  #  - https://vrops-node2.example.com/ui/
+
+intervals:                         # seconds
+  availability: 30
+  services: 60
+  nodes: 120                       # vROps itself refreshes this data about every 5 minutes
+  collectors: 60
+  metric_probe: 300
+
+nodes:
+  exclude_mount_regex: '^/(proc|sys|dev|run)(/|$)'
+  # Cloud Proxies without self-monitoring data are measured through their vCenter VM.
+  # Needed only where the VM name differs from the Cloud Proxy name.
+  cloud_proxy_vms: {}
+  #  cp1.example.com: PROD-CP-01
+
+collectors:
+  exclude_collector_regex: ""
+  exclude_adapter_regex: ""
+
+metric_probe:
+  samples: 5                       # random object/metric pairs per run
+  window_minutes: 60
+  adapter_kinds: []                # e.g. [VMWARE]; empty = any
+
+syslog:                            # receives the User Activity Audit from vROps
+  enabled: true
+  port: 5514                       # UDP and TCP
+  allowed_sources: []              # e.g. [10.0.0.0/24]; empty = anyone
+  window_minutes: 10               # window of vrops_user_recent_logins
+  session_idle_minutes: 30         # a session without activity counts as closed
+
+# Used by all Grafana alerts and dashboard threshold lines. Change them here only.
+thresholds:
+  disk_used_percent_warning: 80
+  disk_used_percent_critical: 90
+  cpu_used_percent_warning: 85
+  cpu_used_percent_critical: 95
+  memory_used_percent: 90
+  swap_used_percent: 50
+  inodes_used_percent: 85
+  open_files_used_percent: 80
+  processes_used_percent: 80
+  disk_await_seconds: 0.05
+  packet_loss_percent: 5
+  api_latency_seconds: 5
+  heartbeat_age_seconds: 900
+  adapter_missed_collections: 3    # collection intervals
+  metric_drop_percent: 50          # versus the average of the previous day
+  probe_success_ratio: 0.6
+  probe_data_age_seconds: 1800
+  sessions_active: 100             # sum of UI and API sessions
+  sessions_spike_ratio: 3          # versus the average of the last day
+  user_recent_logins: 20           # per user and client IP, within window_minutes
+  user_open_sessions: 10           # per user
+  audit_silence_seconds: 86400

@@ -1,0 +1,43 @@
+services:
+  exporter:
+    build: .
+    restart: unless-stopped
+    environment:
+      VROPS_PASSWORD_FILE: /run/secrets/vrops_password
+    secrets: [vrops_password]
+    volumes:
+      - ./config.yml:/etc/vrops-health/config.yml:ro
+    ports:
+      - "9877:9877"
+      - "5514:5514/udp" # User Activity Audit from vROps
+      - "5514:5514/tcp"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      PROMETHEUS_URL: http://prometheus:9090
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+
+secrets:
+  vrops_password:
+    file: ./secrets/vrops_password
+
+volumes:
+  prometheus:
+  grafana:
