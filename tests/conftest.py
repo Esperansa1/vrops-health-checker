@@ -31,5 +31,5 @@ class Env:
 def env():
     e = Env()
     yield e
-    e.server.shutdown()
-    e.server.server_close()
+    e.client.close()
+    e.vrops.stop(e.server)

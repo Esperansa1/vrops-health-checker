@@ -8,8 +8,8 @@ vrops:
   auth_source: ""                  # e.g. the name of your AD source; empty = default
   auth_scheme: vRealizeOpsToken    # Authorization header scheme
   name: ""                         # value of the `vrops` label; empty = host
-  verify_tls: true
-  ca_file: ""                      # PEM bundle of your internal CA
+  verify_tls: false                # true = check the certificate of vROps (recommended)
+  ca_file: ""                      # PEM bundle of your internal CA, used if verify_tls is true
   endpoints: []                    # probed without credentials, e.g. every node:
   #  - https://vrops-node1.example.com/ui/
   #  - https://vrops-node2.example.com/ui/

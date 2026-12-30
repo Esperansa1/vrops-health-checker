@@ -24,7 +24,7 @@ class VropsConfig:
     auth_source: str = ""  # empty = let vROps use its default source
     auth_scheme: str = "vRealizeOpsToken"
     name: str = ""  # value of the `vrops` label; defaults to host
-    verify_tls: bool = True
+    verify_tls: bool = False
     ca_file: str = ""
     timeout_seconds: float = 30
     # After a rejected login, wait this long before trying again so that a wrong

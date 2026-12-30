@@ -70,8 +70,10 @@ These points are not documented, so the code is tolerant and `--discover` or an 
 - **Session totals** refresh about every 5 minutes, because vROps publishes them that way. Syslog data is immediate,
   but is kept in memory and restarts empty. Open sessions per user is an estimate: a session counts as closed after
   a logout or 30 idle minutes.
-- **The checker is not a session spammer.** It uses one token, renews it only when it expires, and returns it on
-  shutdown. After a rejected login it waits 5 minutes so that a wrong password does not lock the account.
+- **TLS certificates are not verified by default**, so someone who can intercept the traffic could read the vROps
+  password. To verify them, set `vrops.verify_tls: true` and, for an internal CA, `vrops.ca_file`.
+- **The checker is not a session spammer.** It logs in once and reuses the token and the connection. On a 401 it logs
+  in again and retries once. It returns the token on shutdown. After a rejected login it waits 5 minutes so that a wrong password does not lock the account.
 - **Failed checks publish nothing** rather than stale or partial values, and raise their own alert.
 - **Syslog is unauthenticated.** Restrict it with `syslog.allowed_sources` or a firewall.
 - One exporter monitors one vROps. For more, run one exporter each; the dashboard has a selector.

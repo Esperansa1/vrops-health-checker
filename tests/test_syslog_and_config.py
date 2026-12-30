@@ -90,7 +90,7 @@ ENV = {"VROPS_HOST": "vrops.lab", "VROPS_USERNAME": "u", "VROPS_PASSWORD": "p"}
 
 def test_config_example_is_valid():
     cfg = load("config.example.yml", {"VROPS_PASSWORD": "p"})
-    assert cfg.vrops.verify_tls and cfg.vrops.password == "p"
+    assert not cfg.vrops.verify_tls and cfg.vrops.password == "p"
 
 
 def test_config_errors(tmp_path):

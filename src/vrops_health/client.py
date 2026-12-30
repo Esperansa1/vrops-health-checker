@@ -1,6 +1,6 @@
 """Minimal suite-api client.
 
-It holds one token and reuses it. A checker that logged in on every poll would be
+It holds one token and one HTTP session and reuses both. A checker that logged in on every poll would be
 the session spammer it is meant to catch.
 """
 
@@ -12,6 +12,7 @@ import time
 from typing import Any, Iterator
 
 import requests
+import urllib3
 
 from .config import VropsConfig
 
@@ -39,7 +40,10 @@ class VropsClient:
         self.base = f"{base}/suite-api/api/"
         self.verify: bool | str = (cfg.ca_file or True) if cfg.verify_tls else False
         if not cfg.verify_tls:
-            requests.packages.urllib3.disable_warnings()  # type: ignore[attr-defined]
+            log.warning("TLS certificates of vROps are not verified (vrops.verify_tls is false)")
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        # Shared by all check threads; its connection pool keeps connections open.
+        self._http = requests.Session()
         self._token: str | None = None
         self._lock = threading.Lock()
         self._auth_blocked_until = 0.0
@@ -49,7 +53,8 @@ class VropsClient:
         if token:
             headers["Authorization"] = f"{self.cfg.auth_scheme} {token}"
         try:
-            return requests.request(
+            # `verify` is passed per request: REQUESTS_CA_BUNDLE would override it on the session.
+            return self._http.request(
                 method, self.base + path, headers=headers, verify=self.verify,
                 timeout=self.cfg.timeout_seconds, **kwargs,
             )
@@ -87,6 +92,7 @@ class VropsClient:
             if self._token:
                 self._release(self._token)
                 self._token = None
+        self._http.close()
 
     @staticmethod
     def _json(resp: requests.Response, path: str) -> Any:

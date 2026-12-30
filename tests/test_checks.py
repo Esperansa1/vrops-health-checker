@@ -1,7 +1,13 @@
+import shutil
+import ssl
+import subprocess
+
 import pytest
+import requests
 
 from vrops_health.checks.nodes import match_proxies, parse_node, split_key
-from vrops_health.client import AuthError, VropsError
+from vrops_health.client import AuthError, VropsClient, VropsError
+from vrops_health.config import VropsConfig
 from vrops_health.metrics import Result, Store
 from vrops_health.runner import Runner
 
@@ -29,8 +35,7 @@ def test_wrong_password_is_reported_and_not_hammered(env):
 def test_unreachable_is_not_a_credentials_problem(env):
     env.cfg.vrops.endpoints = [env.cfg.vrops.host]
     assert env.value(env.run("availability"), "vrops_endpoint_up") == 1
-    env.server.shutdown()
-    env.server.server_close()
+    env.vrops.stop(env.server)
     out = env.run("availability")
     assert env.value(out, "vrops_up") == 0
     assert env.value(out, "vrops_login_success") is None
@@ -46,6 +51,44 @@ def test_one_session_is_reused_and_released(env):
     assert env.vrops.logins == 2
     env.client.close()
     assert not env.vrops.tokens
+
+
+def test_connection_is_reused(env):
+    for _ in range(3):
+        env.run("nodes")
+    assert len(env.vrops.connections) == 1
+
+
+def test_401_logs_in_once_and_retries_once(env):
+    env.vrops.fail["collectors"] = 401  # stays 401 with a fresh token
+    with pytest.raises(VropsError):
+        env.client.get("collectors")
+    assert env.vrops.logins == 2
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="needs openssl")
+def test_tls_verification_is_off_unless_enabled(env, tmp_path, monkeypatch):
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert],
+                   check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    env.server.socket = context.wrap_socket(env.server.socket, server_side=True)
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", requests.certs.where())  # must not switch verification back on
+
+    def fetch(**settings):
+        port = env.server.server_address[1]
+        client = VropsClient(VropsConfig(host=f"localhost:{port}", username="u", password="secret", **settings))
+        try:
+            return client.get("versions/current")
+        finally:
+            client.close()
+
+    assert fetch()
+    with pytest.raises(VropsError, match="CERTIFICATE_VERIFY_FAILED"):
+        fetch(verify_tls=True)
+    assert fetch(verify_tls=True, ca_file=str(cert))
 
 
 def test_services_503_is_an_answer(env):

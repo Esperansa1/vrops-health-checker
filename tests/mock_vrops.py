@@ -6,6 +6,7 @@ Used by the tests, and runnable for a local demo:  python tests/mock_vrops.py [p
 from __future__ import annotations
 
 import json
+import socket
 import sys
 import threading
 import time
@@ -35,6 +36,7 @@ class MockVrops:
         self.password = "secret"
         self.tokens: set[str] = set()
         self.logins = self.releases = 0
+        self.connections: list = []
         self.fail: dict[str, int] = {}  # path -> HTTP status
         self.services = {"API": "OK", "ADMINUI": "OK", "CASSANDRA": "OK"}
         self.probe_empty = False
@@ -172,6 +174,13 @@ class MockVrops:
         mock = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # keep connections open, as vROps does
+            disable_nagle_algorithm = True
+
+            def setup(self):
+                super().setup()
+                mock.connections.append(self.connection)
+
             def _do(self):
                 url = urlparse(self.path)
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -193,6 +202,15 @@ class MockVrops:
         server = ThreadingHTTPServer((host, port), Handler)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         return server
+
+    def stop(self, server: ThreadingHTTPServer) -> None:
+        server.shutdown()
+        server.server_close()
+        for conn in self.connections:
+            try:
+                conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed
 
 
 if __name__ == "__main__":
