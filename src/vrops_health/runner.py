@@ -43,7 +43,11 @@ class Runner:
         self.store.publish(f"check:{name}", result if success else Result())
         with self._lock:
             now = time.monotonic()
+            recovered = success and not self._status.get(name, (True,))[0]
             self._status[name] = (success, now - start, now)
+        if recovered:
+            log.info("check %s works again", name)
+        log.debug("check %s took %.2fs, %d samples", name, now - start, len(result.samples))
         return success
 
     def status(self) -> Result:

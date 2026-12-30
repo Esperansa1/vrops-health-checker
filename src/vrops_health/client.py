@@ -1,7 +1,7 @@
 """Minimal suite-api client.
 
-It holds one token and one HTTP session and reuses both. A checker that logged in on every poll would be
-the session spammer it is meant to catch.
+It holds one token and one HTTP session and reuses both. A checker that logged in on
+every poll would be the session spammer it is meant to catch.
 """
 
 from __future__ import annotations
@@ -79,6 +79,7 @@ class VropsClient:
                 self._auth_blocked_until = time.monotonic() + self.cfg.auth_backoff_seconds
                 raise AuthError(f"login rejected for {self.cfg.username!r} (HTTP {resp.status_code})")
             self._token = self._json(resp, "auth/token/acquire")["token"]
+            log.info("logged in to vROps as %s%s", self.cfg.username, " again (HTTP 401)" if stale else "")
             return self._token
 
     def _release(self, token: str) -> None:

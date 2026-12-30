@@ -7,7 +7,7 @@ name = "vrops-health-checker"
 version = "0.1.0"
 description = "Prometheus exporter that checks the health of vRealize / Aria / VCF Operations"
 requires-python = ">=3.11"
-dependencies = ["prometheus-client>=0.20", "requests>=2.31", "PyYAML>=6.0"]
+dependencies = ["prometheus-client>=0.20", "requests>=2.31", "PyYAML>=6.0", "pydantic>=2.7", "pydantic-settings>=2.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

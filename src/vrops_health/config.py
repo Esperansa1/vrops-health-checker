@@ -1,18 +1,37 @@
-"""Configuration: a YAML file, with VROPS_* environment variables for connection settings."""
+"""Configuration: a YAML file, and VROPS_* environment variables, which take precedence."""
 
 from __future__ import annotations
 
 import dataclasses
-import os
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import SecretStr, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class ConfigError(ValueError):
     pass
+
+
+class EnvSettings(BaseSettings):
+    """The environment variables: VROPS_ plus the field name. Empty ones are ignored."""
+
+    model_config = SettingsConfigDict(env_prefix="VROPS_", env_ignore_empty=True)
+
+    config: Path | None = None  # path of the YAML file
+    log_level: str | None = None
+    host: str | None = None
+    username: str | None = None
+    password: SecretStr | None = None
+    password_file: Path | None = None
+    auth_source: str | None = None
+    name: str | None = None
+    verify_tls: bool | None = None
+    ca_file: str | None = None
 
 
 @dataclass
@@ -175,17 +194,35 @@ def _number(value: Any, where: str) -> float:
     return value
 
 
-def load(path: str | None, env: dict[str, str] | None = None) -> Config:
-    env = dict(os.environ) if env is None else env
+def _read_env() -> EnvSettings:
+    try:
+        return EnvSettings()
+    except ValidationError as exc:
+        # Only names and reasons: the rejected values stay out of the message.
+        problems = (f"VROPS_{str(e['loc'][-1]).upper()}: {e['msg']}" for e in exc.errors())
+        raise ConfigError("; ".join(problems)) from None
+
+
+def load(path: str | None = None) -> Config:
+    env = _read_env()
+    path = path or env.config
     data = yaml.safe_load(Path(path).read_text()) if path else {}
     cfg: Config = _build(Config, data, "")
 
-    for name in ("host", "username", "password", "password_file", "auth_source", "name", "ca_file"):
-        value = env.get(f"VROPS_{name.upper()}")
-        if value:
+    for name in ("host", "username", "auth_source", "name", "verify_tls", "ca_file"):
+        value = getattr(env, name)
+        if value is not None:
             setattr(cfg.vrops, name, value)
+    if env.password:
+        cfg.vrops.password = env.password.get_secret_value()
+    elif env.password_file:
+        cfg.vrops.password, cfg.vrops.password_file = "", str(env.password_file)
     if cfg.vrops.password_file and not cfg.vrops.password:
         cfg.vrops.password = Path(cfg.vrops.password_file).read_text().rstrip("\r\n")
+
+    cfg.log_level = (env.log_level or cfg.log_level).upper()
+    if cfg.log_level not in logging.getLevelNamesMapping():
+        raise ConfigError(f"unknown log_level {cfg.log_level}")
 
     cfg.vrops.host = cfg.vrops.host.rstrip("/")
     for name in ("host", "username", "password"):

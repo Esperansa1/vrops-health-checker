@@ -1,9 +1,12 @@
+import logging
 import socket
 import time
 
 import pytest
 
-from vrops_health.config import ConfigError, SyslogConfig, load
+from vrops_health.config import ConfigError, EnvSettings, SyslogConfig, load
+from vrops_health.metrics import Store
+from vrops_health.runner import Runner
 from vrops_health.syslog import AuditTracker, SyslogServer
 
 
@@ -85,29 +88,73 @@ def test_server_udp_and_tcp(sources, expected):
         server.stop()
 
 
-ENV = {"VROPS_HOST": "vrops.lab", "VROPS_USERNAME": "u", "VROPS_PASSWORD": "p"}
+@pytest.fixture
+def setenv(monkeypatch):
+    for name in EnvSettings.model_fields:
+        monkeypatch.delenv(f"VROPS_{name.upper()}", raising=False)
+
+    def set_all(**values):
+        for name, value in values.items():
+            monkeypatch.setenv(f"VROPS_{name}", str(value))
+
+    return set_all
 
 
-def test_config_example_is_valid():
-    cfg = load("config.example.yml", {"VROPS_PASSWORD": "p"})
+CONNECTION = {"HOST": "vrops.lab", "USERNAME": "u", "PASSWORD": "p"}
+
+
+def test_config_example_is_valid(setenv):
+    setenv(PASSWORD="p")
+    cfg = load("config.example.yml")
     assert not cfg.vrops.verify_tls and cfg.vrops.password == "p"
 
 
-def test_config_errors(tmp_path):
+def test_config_errors(tmp_path, setenv):
+    with pytest.raises(ConfigError, match="vrops.host is required"):
+        load()
+    setenv(**CONNECTION)
     path = tmp_path / "c.yml"
     for text in ("nope: 1", "vrops: {hots: x}", "thresholds: {cpu: 1}", "port: abc", "vrops: {verify_tls: 'no'}",
-                 "intervals: {nodes: 0}"):
+                 "intervals: {nodes: 0}", "log_level: loud"):
         path.write_text(text)
         with pytest.raises(ConfigError):
-            load(str(path), ENV)
-    with pytest.raises(ConfigError):
-        load(None, {})
+            load(str(path))
 
 
-def test_config_password_file_and_threshold_override(tmp_path):
-    (tmp_path / "pw").write_text("s3cret\n")
-    (tmp_path / "c.yml").write_text("thresholds: {sessions_active: 7}")
-    cfg = load(str(tmp_path / "c.yml"), {**ENV, "VROPS_PASSWORD": "", "VROPS_PASSWORD_FILE": str(tmp_path / "pw")})
-    assert cfg.vrops.password == "s3cret"
+def test_environment_overrides_the_file(tmp_path, setenv):
+    path = tmp_path / "c.yml"
+    path.write_text("vrops: {host: from-file, username: from-file, auth_source: AD}\nthresholds: {sessions_active: 7}")
+    setenv(CONFIG=path, HOST="from-env", PASSWORD="p", VERIFY_TLS="true", LOG_LEVEL="debug", USERNAME="")
+    cfg = load()
+    assert (cfg.vrops.host, cfg.vrops.username, cfg.vrops.auth_source) == ("from-env", "from-file", "AD")
+    assert cfg.vrops.verify_tls is True and cfg.log_level == "DEBUG"
     assert cfg.thresholds["sessions_active"] == 7
     assert cfg.thresholds["disk_used_percent_critical"] == 90
+
+
+def test_invalid_environment_value_is_named_but_not_shown(setenv):
+    setenv(**CONNECTION, VERIFY_TLS="hunter2")
+    with pytest.raises(ConfigError, match="VROPS_VERIFY_TLS") as error:
+        load()
+    assert "hunter2" not in str(error.value)
+
+
+def test_password_file(tmp_path, setenv):
+    (tmp_path / "pw").write_text("s3cret\n")
+    setenv(**{**CONNECTION, "PASSWORD": ""}, PASSWORD_FILE=tmp_path / "pw")
+    cfg = load()
+    assert cfg.vrops.password == "s3cret"
+    assert "s3cret" not in repr(cfg)
+
+
+def test_logs_show_logins_and_recovery_but_no_secrets(env, caplog):
+    caplog.set_level(logging.DEBUG)
+    runner = Runner(env.cfg, env.client, Store("lab"))
+    env.vrops.fail["adapters"] = 500
+    runner.run_check("collectors")
+    env.vrops.fail.clear()
+    runner.run_check("collectors")
+    assert "logged in to vROps as u" in caplog.text
+    assert "check collectors failed" in caplog.text
+    assert "check collectors works again" in caplog.text
+    assert "secret" not in caplog.text and "token-1" not in caplog.text

@@ -63,6 +63,18 @@ These points are not documented, so the code is tolerant and `--discover` or an 
 | Format of the audit syslog lines | Alert "Audit messages are not understood"; the first such line is logged. Adjust `syslog.*_regex` |
 | Key of the packet loss metric | No packet loss series; listed by `--discover` |
 
+## Environment variables
+
+They take precedence over `config.yml`. Empty variables are ignored, and an invalid value stops the start.
+
+| Variable | Meaning |
+|---|---|
+| `VROPS_CONFIG` | Path of the config file, if `--config` is not given |
+| `VROPS_HOST`, `VROPS_USERNAME`, `VROPS_AUTH_SOURCE`, `VROPS_NAME` | As in the `vrops` section |
+| `VROPS_PASSWORD` or `VROPS_PASSWORD_FILE` | The password, or a file that contains it |
+| `VROPS_VERIFY_TLS`, `VROPS_CA_FILE` | Certificate verification |
+| `VROPS_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+
 ## Good to know
 
 - **Limits** live in `config.yml` under `thresholds`. The exporter publishes them as `vrops_threshold`, and the

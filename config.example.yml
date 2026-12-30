@@ -1,5 +1,8 @@
 # Copy to config.yml. Everything except vrops.host/username is optional; the values
 # shown are the defaults unless noted. Unknown settings are rejected at startup.
+# VROPS_* environment variables take precedence; the README lists them.
+
+log_level: INFO                    # DEBUG adds the duration of every check
 
 vrops:
   host: vrops.example.com          # load balancer or primary node (or VROPS_HOST)
